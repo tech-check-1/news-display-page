@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FinCrime Monitor</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&family=Rajdhani:wght@400;500;600&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #04060d;
+  --panel:    #080c18;
+  --border:   #0d2a3d;
+  --border2:  #0f3352;
+  --cyan:     #00f5ff;
+  --cyan-dim: rgba(0,245,255,0.07);
+  --cyan-glow:rgba(0,245,255,0.3);
+  --pink:     #ff2d78;
+  --pink-glow:rgba(255,45,120,0.3);
+  --muted:    #3a5068;
+  --text:     #a8c8e0;
+  --bright:   #d4eeff;
+  --mono:     'Share Tech Mono', monospace;
+  --display:  'Orbitron', sans-serif;
+  --body:     'Rajdhani', sans-serif;
+}
+
+html, body { height: 100%; }
+
+body {
+  font-family: var(--body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* scanlines */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(
+    0deg, transparent, transparent 2px,
+    rgba(0,0,0,0.06) 2px, rgba(0,0,0,0.06) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* grid bg */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,245,255,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,245,255,0.02) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── TOPBAR ── */
+.topbar {
+  position: sticky; top: 0; z-index: 500;
+  background: rgba(4,6,13,0.96);
+  border-bottom: 1px solid var(--border2);
+  backdrop-filter: blur(12px);
+}
+.topbar-inner {
+  max-width: 1400px; margin: 0 auto;
+  padding: 10px 24px;
+  display: flex; align-items: center;
+  justify-content: space-between; gap: 16px;
+}
+.logo-main {
+  font-family: var(--display);
+  font-size: 17px; font-weight: 900;
+  letter-spacing: 0.12em; color: var(--cyan);
+  text-shadow: 0 0 18px var(--cyan-glow);
+}
+.logo-main span { color: var(--pink); text-shadow: 0 0 18px var(--pink-glow); }
+.logo-sub {
+  font-family: var(--mono); font-size: 9px;
+  color: var(--muted); letter-spacing: 0.18em; text-transform: uppercase;
+  margin-top: 1px;
+}
+.topbar-right {
+  display: flex; align-items: center; gap: 14px;
+}
+.clock {
+  font-family: var(--mono); font-size: 11px;
+  color: var(--muted); letter-spacing: 0.08em;
+}
+.clock span { color: var(--cyan); }
+.btn-refresh {
+  font-family: var(--mono); font-size: 11px;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 7px 18px; border-radius: 2px;
+  background: var(--cyan-dim); border: 1px solid var(--cyan);
+  color: var(--cyan); cursor: pointer;
+  box-shadow: 0 0 10px var(--cyan-glow);
+  transition: box-shadow 0.15s;
+  display: flex; align-items: center; gap: 6px;
+}
+.btn-refresh:hover { box-shadow: 0 0 20px var(--cyan-glow); }
+.spin { display: inline-block; }
+.spinning { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── GRID ── */
+.grid-wrap {
+  max-width: 1400px; margin: 0 auto;
+  padding: 20px 20px 40px;
+  position: relative; z-index: 1;
+}
+
+.news-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+/* ── PANEL ── */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 50vh;
+  min-height: 320px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  position: relative;
+}
+.panel:hover {
+  border-color: var(--border2);
+  box-shadow: 0 0 20px rgba(0,245,255,0.04);
+}
+.panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  transition: opacity 0.2s;
+  opacity: 0;
+}
+.panel:hover::before { opacity: 1; }
+
+/* accent bar colours per outlet */
+.panel-bloomberg::before { background: #2a9fd6; box-shadow: 0 0 8px #2a9fd6; }
+.panel-ft::before        { background: #f5a623; box-shadow: 0 0 8px #f5a623; }
+.panel-reuters::before   { background: #ff6b6b; box-shadow: 0 0 8px #ff6b6b; }
+.panel-cnn::before       { background: #ff4444; box-shadow: 0 0 8px #ff4444; }
+.panel-scmp::before      { background: #00ff88; box-shadow: 0 0 8px #00ff88; }
+.panel-euronews::before  { background: #7b9fff; box-shadow: 0 0 8px #7b9fff; }
+
+/* ── PANEL HEADER ── */
+.panel-header {
+  display: flex; align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(0,0,0,0.3);
+  flex-shrink: 0;
+}
+.panel-name {
+  font-family: var(--mono);
+  font-size: 11px; font-weight: 400;
+  letter-spacing: 0.14em; text-transform: uppercase;
+}
+.panel-bloomberg .panel-name { color: #2a9fd6; }
+.panel-ft        .panel-name { color: #f5a623; }
+.panel-reuters   .panel-name { color: #ff6b6b; }
+.panel-cnn       .panel-name { color: #ff4444; }
+.panel-scmp      .panel-name { color: #00ff88; }
+.panel-euronews  .panel-name { color: #7b9fff; }
+
+.panel-actions { display: flex; align-items: center; gap: 8px; }
+.panel-url {
+  font-family: var(--mono); font-size: 9px;
+  color: var(--muted); letter-spacing: 0.06em;
+}
+.btn-open {
+  font-family: var(--mono); font-size: 9px;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 3px 10px; border-radius: 2px;
+  border: 1px solid var(--border2);
+  background: transparent; color: var(--muted);
+  cursor: pointer; text-decoration: none;
+  transition: all 0.12s; display: inline-block;
+}
+.btn-open:hover { border-color: var(--cyan); color: var(--cyan); }
+
+/* ── IFRAME WRAPPER ── */
+.iframe-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+iframe {
+  width: 100%; height: 100%;
+  border: none;
+  display: block;
+  background: #fff;
+}
+
+/* ── BLOCKED PANEL (Bloomberg / FT) ── */
+.blocked-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 30px;
+  text-align: center;
+}
+.blocked-icon {
+  font-family: var(--display);
+  font-size: 32px;
+  opacity: 0.25;
+}
+.blocked-title {
+  font-family: var(--display);
+  font-size: 13px; font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.blocked-sub {
+  font-family: var(--mono);
+  font-size: 10px; color: var(--muted);
+  letter-spacing: 0.06em; line-height: 1.7;
+}
+.btn-visit {
+  font-family: var(--mono); font-size: 11px;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 9px 24px; border-radius: 2px;
+  border: 1px solid; text-decoration: none;
+  transition: all 0.15s; display: inline-block;
+  margin-top: 4px;
+}
+.panel-bloomberg .btn-visit { border-color: #2a9fd6; color: #2a9fd6; background: rgba(42,159,214,0.07); }
+.panel-bloomberg .btn-visit:hover { box-shadow: 0 0 14px rgba(42,159,214,0.4); }
+.panel-ft        .btn-visit { border-color: #f5a623; color: #f5a623; background: rgba(245,166,35,0.07); }
+.panel-ft        .btn-visit:hover { box-shadow: 0 0 14px rgba(245,166,35,0.4); }
+
+@media (max-width: 768px) {
+  .news-grid { grid-template-columns: 1fr; }
+  .panel { height: 60vh; }
+}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="topbar-inner">
+    <div>
+      <div class="logo-main">FIN<span>CRIME</span></div>
+      <div class="logo-sub">Financial Crime &amp; AML Intelligence Feed</div>
+    </div>
+    <div class="topbar-right">
+      <div class="clock" id="clock"><span>––:––:––</span></div>
+      <button class="btn-refresh" onclick="reloadAll()">
+        <span class="spin" id="refreshSpin">↻</span> Reload all
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- GRID -->
+<div class="grid-wrap">
+  <div class="news-grid">
+
+    <!-- YAHOO FINANCE -->
+    <div class="panel panel-bloomberg">
+      <div class="panel-header">
+        <div class="panel-name" style="color:#7b9fff">Yahoo Finance</div>
+        <div class="panel-actions">
+          <span class="panel-url">finance.yahoo.com</span>
+          <a class="btn-open" href="https://finance.yahoo.com" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      </div>
+      <div class="iframe-wrap">
+        <iframe id="iframe-yahoo"
+          src="https://finance.yahoo.com"
+          title="Yahoo Finance"
+          loading="lazy"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox">
+        </iframe>
+      </div>
+    </div>
+
+    <!-- ABC NEWS AUSTRALIA -->
+    <div class="panel panel-ft">
+      <div class="panel-header">
+        <div class="panel-name" style="color:#00ff88">ABC News Australia</div>
+        <div class="panel-actions">
+          <span class="panel-url">abc.net.au/news</span>
+          <a class="btn-open" href="https://www.abc.net.au/news/business" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      </div>
+      <div class="iframe-wrap">
+        <iframe id="iframe-abc"
+          src="https://www.abc.net.au/news/business"
+          title="ABC News Australia Business"
+          loading="lazy"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox">
+        </iframe>
+      </div>
+    </div>
+
+    <!-- REUTERS -->
+    <div class="panel panel-reuters">
+      <div class="panel-header">
+        <div class="panel-name">Reuters</div>
+        <div class="panel-actions">
+          <span class="panel-url">reuters.com</span>
+          <a class="btn-open" href="https://www.reuters.com/finance/" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      </div>
+      <div class="iframe-wrap">
+        <iframe id="iframe-reuters"
+          src="https://www.reuters.com/finance/"
+          title="Reuters Finance"
+          loading="lazy"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox">
+        </iframe>
+      </div>
+    </div>
+
+    <!-- CNN -->
+    <div class="panel panel-cnn">
+      <div class="panel-header">
+        <div class="panel-name">CNN Business</div>
+        <div class="panel-actions">
+          <span class="panel-url">cnn.com/business</span>
+          <a class="btn-open" href="https://edition.cnn.com/business" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      </div>
+      <div class="iframe-wrap">
+        <iframe id="iframe-cnn"
+          src="https://edition.cnn.com/business"
+          title="CNN Business"
+          loading="lazy"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox">
+        </iframe>
+      </div>
+    </div>
+
+    <!-- SCMP -->
+    <div class="panel panel-scmp">
+      <div class="panel-header">
+        <div class="panel-name">South China Morning Post</div>
+        <div class="panel-actions">
+          <span class="panel-url">scmp.com</span>
+          <a class="btn-open" href="https://www.scmp.com/business" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      </div>
+      <div class="iframe-wrap">
+        <iframe id="iframe-scmp"
+          src="https://www.scmp.com/business"
+          title="South China Morning Post Business"
+          loading="lazy"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox">
+        </iframe>
+      </div>
+    </div>
+
+    <!-- EURONEWS -->
+    <div class="panel panel-euronews">
+      <div class="panel-header">
+        <div class="panel-name">EuroNews</div>
+        <div class="panel-actions">
+          <span class="panel-url">euronews.com</span>
+          <a class="btn-open" href="https://www.euronews.com/business" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+      </div>
+      <div class="iframe-wrap">
+        <iframe id="iframe-euronews"
+          src="https://www.euronews.com/business"
+          title="EuroNews Business"
+          loading="lazy"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox">
+        </iframe>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── CLOCK ────────────────────────────────────────────────────
+function updateClock() {
+  document.getElementById('clock').innerHTML =
+    `<span>${new Date().toLocaleTimeString('en-GB')}</span>`;
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ── RELOAD ALL IFRAMES ───────────────────────────────────────
+function reloadAll() {
+  const spin = document.getElementById('refreshSpin');
+  spin.classList.add('spinning');
+
+  ['yahoo','abc','reuters','cnn','scmp','euronews'].forEach(id => {
+    const frame = document.getElementById('iframe-' + id);
+    if (frame) {
+      const src = frame.src;
+      frame.src = '';
+      setTimeout(() => frame.src = src, 100);
+    }
+  });
+
+  setTimeout(() => spin.classList.remove('spinning'), 2000);
+}
+</script>
+</body>
+</html>
